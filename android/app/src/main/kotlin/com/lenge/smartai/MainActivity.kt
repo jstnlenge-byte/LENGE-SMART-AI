@@ -44,15 +44,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bouton = Button(this).apply {
             text = "FAIRE PARLER L'ASSISTANT"
             setOnClickListener {
-                if (pret) {
-                    voix?.speak(
-                        "Bonjour ! Je suis LENGE SMART AI, ton assistant personnel.",
-                        TextToSpeech.QUEUE_FLUSH,
-                        null,
-                        "lenge_message"
-                    )
-                } else {
-                    statut.text = "La voix n'est pas encore prête."
+                try {
+                    if (pret) {
+                        voix?.speak(
+                            "Bonjour ! Je suis LENGE SMART AI, ton assistant personnel.",
+                            TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "lenge_message"
+                        )
+                    } else {
+                        statut.text = "La voix n'est pas disponible."
+                    }
+                } catch (e: Exception) {
+                    statut.text = "Erreur du moteur vocal."
                 }
             }
         }
@@ -62,27 +66,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(bouton)
         setContentView(layout)
 
-        voix = TextToSpeech(this, this)
+        try {
+            voix = TextToSpeech(this, this)
+        } catch (e: Exception) {
+            statut.text = "Impossible de démarrer la voix."
+        }
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val resultat = voix?.setLanguage(Locale.FRENCH)
-            pret = resultat != TextToSpeech.LANG_MISSING_DATA &&
-                   resultat != TextToSpeech.LANG_NOT_SUPPORTED
+        try {
+            if (status == TextToSpeech.SUCCESS) {
+                val resultat = voix?.setLanguage(Locale.FRENCH)
+                pret = resultat != null &&
+                    resultat != TextToSpeech.LANG_MISSING_DATA &&
+                    resultat != TextToSpeech.LANG_NOT_SUPPORTED
 
-            statut.text = if (pret) {
-                "Assistant prêt. Appuie sur le bouton."
+                statut.text = if (pret) {
+                    "Assistant prêt. Appuie sur le bouton."
+                } else {
+                    "Voix française indisponible."
+                }
             } else {
-                "Voix française indisponible."
+                statut.text = "Erreur de démarrage de la voix."
             }
-        } else {
-            statut.text = "Erreur de démarrage de la voix."
+        } catch (e: Exception) {
+            statut.text = "Erreur du moteur vocal."
         }
     }
 
     override fun onDestroy() {
         voix?.shutdown()
+        voix = null
         super.onDestroy()
     }
 }
