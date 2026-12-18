@@ -19,7 +19,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.view.accessibility.AccessibilityNodeInfo
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,21 +46,25 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopListening()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_START -> {
-                french = intent.getBooleanExtra("french", true)
-            }
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopListening()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_START) {
+            french = intent.getBooleanExtra("french", true)
         }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED) {
+            != PackageManager.PERMISSION_GRANTED
+        ) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -91,7 +95,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 "LENGE SMART AI - écoute vocale",
                 NotificationManager.IMPORTANCE_LOW
             )
-            channel.description = "Indique que l'assistant vocal est actif."
+            channel.description =
+                "Indique que l'assistant vocal est actif."
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
@@ -118,11 +123,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             Notification.Builder(this)
         }
 
-        builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        return builder
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("LENGE SMART AI")
             .setContentText(
-                if (french) "Assistant vocal actif"
-                else "Voice assistant is active"
+                if (french) "Écoute vocale active"
+                else "Voice listening is active"
             )
             .setContentIntent(openPending)
             .setOngoing(true)
@@ -132,23 +138,29 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 if (french) "Arrêter" else "Stop",
                 stopPending
             )
+            .build()
+    }
 
-        return builder.build()
+    private fun normalize(value: String): String {
+        return Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     private fun startListening() {
         if (!listening) return
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED) {
+            != PackageManager.PERMISSION_GRANTED
+        ) {
             stopSelf()
             return
         }
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak(if (french)
-                "La reconnaissance vocale n'est pas disponible."
-            else "Speech recognition is unavailable.")
+            speak("La reconnaissance vocale n'est pas disponible.")
             return
         }
 
@@ -164,7 +176,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
-                    scheduleListening(1500)
+                    scheduleListening(1800)
                 }
 
                 override fun onResults(results: android.os.Bundle?) {
@@ -172,10 +184,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )
                     val command = words?.firstOrNull()
+
                     if (!command.isNullOrBlank()) {
                         executeCommand(command)
                     }
-                    scheduleListening(1800)
+                    scheduleListening(3500)
                 }
 
                 override fun onPartialResults(
@@ -199,9 +212,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             )
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-
             recognizer?.startListening(intent)
-        } catch (e: Exception) {
+
+        } catch (_: Exception) {
             scheduleListening(2500)
         }
     }
@@ -219,7 +232,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         try {
             recognizer?.cancel()
             recognizer?.destroy()
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        }
         recognizer = null
         tts?.stop()
     }
@@ -237,17 +251,21 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun executeCommand(raw: String) {
-        val command = raw.lowercase(Locale.ROOT).trim()
+        val command = normalize(raw)
 
         when {
-            command.contains("bonjour") || command.contains("salut") ||
-            command.contains("hello") || command == "hi" -> {
-                speak(if (french)
-                    "Bonjour ! Je suis LENGE SMART AI."
-                else "Hello! I am LENGE SMART AI.")
+            command.contains("bonjour") ||
+            command.contains("salut") ||
+            command.contains("hello") ||
+            command == "hi" -> {
+                speak(
+                    if (french) "Bonjour ! Je suis LENGE SMART AI."
+                    else "Hello! I am LENGE SMART AI."
+                )
             }
 
-            command.contains("ton nom") || command.contains("qui es-tu") ||
+            command.contains("ton nom") ||
+            command.contains("qui es tu") ||
             command.contains("your name") -> {
                 speak("Je suis LENGE SMART AI, ton assistant personnel.")
             }
@@ -256,7 +274,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 val time = SimpleDateFormat(
                     "HH:mm", Locale.getDefault()
                 ).format(Date())
-                speak(if (french) "Il est $time." else "The time is $time.")
+                speak(
+                    if (french) "Il est $time."
+                    else "The time is $time."
+                )
             }
 
             command.contains("batterie") || command.contains("battery") -> {
@@ -265,58 +286,90 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 val level = manager.getIntProperty(
                     BatteryManager.BATTERY_PROPERTY_CAPACITY
                 )
-                speak(if (french)
-                    "Le niveau de batterie est de $level pour cent."
-                else "Battery level is $level percent.")
+                speak(
+                    if (french) "La batterie est à $level pour cent."
+                    else "Battery level is $level percent."
+                )
             }
 
-            command.contains("retour") || command == "back" ||
-            command == "go back" -> {
-                phoneAction("back")
+            command.contains("arrete ecoute") ||
+            command.contains("stop listening") -> {
+                speak("J'arrête l'écoute.")
+                handler.postDelayed({
+                    val stop = Intent(this, VoiceAssistantService::class.java)
+                    stop.action = ACTION_STOP
+                    startService(stop)
+                }, 1200)
             }
 
-            command.contains("accueil") || command == "home" ||
-            command.contains("home screen") -> {
-                phoneAction("home")
-            }
+            command == "retour" ||
+            command == "reviens en arriere" ||
+            command == "back" ||
+            command == "go back" -> phoneAction("back")
 
-            command.contains("notification") -> {
-                phoneAction("notifications")
-            }
+            command.contains("accueil") ||
+            command == "home" ||
+            command.contains("home screen") -> phoneAction("home")
+
+            command.contains("notification") -> phoneAction("notifications")
 
             command.contains("parametres rapides") ||
-            command.contains("quick settings") -> {
-                phoneAction("quick")
+            command.contains("quick settings") -> phoneAction("quick")
+
+            command.contains("defile vers le bas") ||
+            command.contains("fais defiler vers le bas") ||
+            command.contains("descends") ||
+            command == "scroll down" ||
+            command == "swipe down" -> {
+                val ok = PhoneControlService.instance?.scrollScreen(true) ?: false
+                speak(if (ok) "Je fais défiler vers le bas."
+                      else "Je ne peux pas faire défiler cet écran.")
+            }
+
+            command.contains("defile vers le haut") ||
+            command.contains("fais defiler vers le haut") ||
+            command.contains("remonte") ||
+            command == "scroll up" ||
+            command == "swipe up" -> {
+                val ok = PhoneControlService.instance?.scrollScreen(false) ?: false
+                speak(if (ok) "Je fais défiler vers le haut."
+                      else "Je ne peux pas faire défiler cet écran.")
             }
 
             command.startsWith("clique sur ") ||
-            command.startsWith("click on ") -> {
+            command.startsWith("appuie sur ") ||
+            command.startsWith("click on ") ||
+            command.startsWith("tap on ") -> {
                 val target = command
                     .removePrefix("clique sur ")
+                    .removePrefix("appuie sur ")
                     .removePrefix("click on ")
+                    .removePrefix("tap on ")
                     .trim()
-                val service = PhoneControlService.instance
-                if (service == null) {
-                    speak("Active le service Accessibilite de LENGE SMART AI.")
-                } else {
-                    val success = service.clickText(target)
-                    speak(if (success)
-                        "J'ai clique sur $target."
-                    else "Je ne trouve pas $target a l'ecran.")
-                }
+
+                val ok = PhoneControlService.instance?.clickText(target) ?: false
+                speak(
+                    if (ok) "J'ai cliqué sur $target."
+                    else "Je ne trouve pas cet élément ou il n'est pas accessible."
+                )
             }
 
-            command.startsWith("ouvre ") ||
-            command.startsWith("ouvre l'application ") ||
-            command.startsWith("lance ") ||
-            command.startsWith("open ") -> {
-                val appName = command
-                    .removePrefix("ouvre l'application ")
-                    .removePrefix("ouvre ")
-                    .removePrefix("lance ")
-                    .removePrefix("open ")
+            command.startsWith("ecris ") ||
+            command.startsWith("tape ") ||
+            command.startsWith("write ") ||
+            command.startsWith("type ") -> {
+                val text = command
+                    .removePrefix("ecris ")
+                    .removePrefix("tape ")
+                    .removePrefix("write ")
+                    .removePrefix("type ")
                     .trim()
-                openApplication(appName)
+
+                val ok = PhoneControlService.instance?.enterText(text) ?: false
+                speak(
+                    if (ok) "Texte saisi."
+                    else "Je ne trouve pas de champ de texte accessible."
+                )
             }
 
             command.startsWith("recherche ") ||
@@ -330,10 +383,51 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 searchWeb(query)
             }
 
+            command.startsWith("ouvre ") ||
+            command.startsWith("ouvre l application ") ||
+            command.startsWith("entre dans ") ||
+            command.startsWith("va dans ") ||
+            command.startsWith("va sur ") ||
+            command.startsWith("lance ") ||
+            command.startsWith("demarre ") ||
+            command.startsWith("open ") ||
+            command.startsWith("go to ") ||
+            command.startsWith("enter ") ||
+            command.startsWith("launch ") -> {
+                val appName = command
+                    .removePrefix("ouvre l application ")
+                    .removePrefix("ouvre ")
+                    .removePrefix("entre dans ")
+                    .removePrefix("va dans ")
+                    .removePrefix("va sur ")
+                    .removePrefix("lance ")
+                    .removePrefix("demarre ")
+                    .removePrefix("open ")
+                    .removePrefix("go to ")
+                    .removePrefix("enter ")
+                    .removePrefix("launch ")
+                    .trim()
+                openApplication(appName)
+            }
+
+            command.contains("aide") ||
+            command.contains("commandes") ||
+            command.contains("help") -> {
+                speak(
+                    if (french)
+                        "Dis : ouvre WhatsApp, va dans Chrome, retour, accueil, fais défiler vers le bas, clique sur paramètres, écris bonjour, recherche Internet ou niveau de batterie."
+                    else
+                        "Say: open WhatsApp, go to Chrome, go back, home, scroll down, click settings, type hello, search the Internet or battery level."
+                )
+            }
+
             else -> {
-                speak(if (french)
-                    "Je ne connais pas encore cette commande. Dis aide."
-                else "I do not know this command yet. Say help.")
+                speak(
+                    if (french)
+                        "Je n'ai pas compris cette commande. Dis aide pour entendre les commandes disponibles."
+                    else
+                        "I did not understand. Say help for available commands."
+                )
             }
         }
     }
@@ -341,7 +435,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private fun phoneAction(action: String) {
         val service = PhoneControlService.instance
         if (service == null) {
-            speak("Active d'abord le controle Accessibilite dans les parametres.")
+            speak("Active le service d'accessibilité de LENGE SMART AI.")
             return
         }
 
@@ -360,19 +454,26 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             }
             "quick" -> {
                 service.showQuickSettings()
-                speak("Parametres rapides.")
+                speak("Paramètres rapides.")
             }
         }
     }
 
     private fun openApplication(name: String) {
+        if (name.isBlank()) {
+            speak("Quelle application veux-tu ouvrir ?")
+            return
+        }
+
         try {
             val apps = packageManager.getInstalledApplications(
                 PackageManager.GET_META_DATA
             )
+
             val match = apps.firstOrNull {
                 packageManager.getApplicationLabel(it).toString()
-                    .lowercase(Locale.ROOT).contains(name)
+                    .lowercase(Locale.ROOT)
+                    .contains(name)
             }
 
             if (match == null) {
@@ -383,6 +484,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             val launch = packageManager.getLaunchIntentForPackage(
                 match.packageName
             )
+
             if (launch == null) {
                 speak("Je ne peux pas ouvrir cette application.")
                 return
@@ -391,8 +493,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             speak("J'ouvre ${packageManager.getApplicationLabel(match)}.")
             startActivity(launch)
-        } catch (e: Exception) {
-            speak("Je n'ai pas reussi a ouvrir cette application.")
+
+        } catch (_: Exception) {
+            speak("Je n'ai pas réussi à ouvrir cette application.")
         }
     }
 
@@ -408,7 +511,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             speak("Impossible d'ouvrir la recherche Internet.")
         }
     }
