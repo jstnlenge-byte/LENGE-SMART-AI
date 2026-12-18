@@ -6,6 +6,10 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class PhoneControlService : AccessibilityService() {
 
+    companion object {
+        var instance: PhoneControlService? = null
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -16,36 +20,27 @@ class PhoneControlService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        instance = null
         super.onDestroy()
     }
 
-    fun control(command: String): Boolean {
-        return when {
-            command.contains("retour") || command.contains("back") ->
-                performGlobalAction(GLOBAL_ACTION_BACK)
-
-            command.contains("accueil") || command.contains("home") ->
-                performGlobalAction(GLOBAL_ACTION_HOME)
-
-            command.contains("notifications") ->
-                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
-
-            command.contains("paramètres rapides") ||
-            command.contains("quick settings") ->
-                performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-
-            command.startsWith("clique ") ||
-            command.startsWith("click ") -> {
-                val text = command.substringAfter(" ").trim()
-                clickText(text)
-            }
-
-            else -> false
-        }
+    fun goBack() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
-    private fun clickText(text: String): Boolean {
+    fun goHome() {
+        performGlobalAction(GLOBAL_ACTION_HOME)
+    }
+
+    fun showNotifications() {
+        performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    }
+
+    fun showQuickSettings() {
+        performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+    }
+
+    fun clickText(text: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val nodes = root.findAccessibilityNodeInfosByText(text)
         for (node in nodes) {
@@ -60,10 +55,5 @@ class PhoneControlService : AccessibilityService() {
             return true
         }
         return clickNode(node.parent)
-    }
-
-    companion object {
-        @Volatile
-        var instance: PhoneControlService? = null
     }
 }
