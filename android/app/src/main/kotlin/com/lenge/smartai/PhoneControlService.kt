@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 class PhoneControlService : AccessibilityService() {
 
     companion object {
+        @Volatile
         var instance: PhoneControlService? = null
     }
 
@@ -15,12 +16,16 @@ class PhoneControlService : AccessibilityService() {
         instance = this
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Les evenements ne sont pas enregistres ni transmis.
+    }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        instance = null
+        if (instance === this) {
+            instance = null
+        }
         super.onDestroy()
     }
 
@@ -43,17 +48,25 @@ class PhoneControlService : AccessibilityService() {
     fun clickText(text: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val nodes = root.findAccessibilityNodeInfosByText(text)
+
         for (node in nodes) {
-            if (clickNode(node)) return true
+            if (clickNode(node)) {
+                return true
+            }
         }
+
         return false
     }
 
     private fun clickNode(node: AccessibilityNodeInfo?): Boolean {
         if (node == null) return false
-        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+
+        if (node.isClickable &&
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        ) {
             return true
         }
+
         return clickNode(node.parent)
     }
 }

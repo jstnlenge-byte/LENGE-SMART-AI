@@ -2,22 +2,21 @@ package com.lenge.smartai
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.BatteryManager
-import android.content.Context
+import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.RecognitionListener
 import android.speech.tts.TextToSpeech
-import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,13 +35,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         createInterface()
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status("La reconnaissance vocale n'est pas disponible sur ce téléphone.")
+            status("La reconnaissance vocale n'est pas disponible.")
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.FRENCH
+    override fun onInit(result: Int) {
+        if (result == TextToSpeech.SUCCESS) {
+            tts?.language = if (french) Locale.FRENCH else Locale.US
         }
     }
 
@@ -56,30 +55,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         title.text = "LENGE SMART AI"
         title.textSize = 29f
         title.gravity = Gravity.CENTER
-        title.setPadding(0, 0, 0, 25)
+        title.setPadding(0, 0, 0, 20)
         layout.addView(title)
 
         val subtitle = TextView(this)
-        subtitle.text = "Votre assistant vocal intelligent"
+        subtitle.text = "Your personal voice assistant"
         subtitle.textSize = 16f
         subtitle.gravity = Gravity.CENTER
         layout.addView(subtitle)
 
         statusText = TextView(this)
-        statusText.text = "Bonjour ! Je suis prêt."
+        statusText.text = "Bonjour ! Je suis pret."
         statusText.textSize = 17f
         statusText.gravity = Gravity.CENTER
-        statusText.setPadding(0, 35, 0, 35)
+        statusText.setPadding(0, 30, 0, 30)
         layout.addView(statusText)
 
         val mic = Button(this)
-        mic.text = "🎤 PARLER À LENGE"
-        mic.textSize = 19f
+        mic.text = "MICROPHONE - PARLER A LENGE"
+        mic.textSize = 17f
         mic.setOnClickListener { startVoice() }
         layout.addView(mic)
 
+        val language = Button(this)
+        language.text = "LANGUE : FRANCAIS"
+        language.setOnClickListener {
+            french = !french
+            language.text = if (french) "LANGUE : FRANCAIS" else "LANGUAGE : ENGLISH"
+            tts?.language = if (french) Locale.FRENCH else Locale.US
+            speak(if (french) "Langue francaise activee." else "English language activated.")
+        }
+        layout.addView(language)
+
         val accessibility = Button(this)
-        accessibility.text = "ACTIVER LE CONTRÔLE DU TÉLÉPHONE"
+        accessibility.text = "ACTIVER LE CONTROLE DU TELEPHONE"
         accessibility.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -87,9 +96,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val help = Button(this)
         help.text = "COMMANDES DISPONIBLES"
-        help.setOnClickListener {
-            speak("Dis bonjour, quelle heure est-il, niveau de batterie, ouvre WhatsApp, recherche Internet, accueil, retour, notifications ou clique sur un texte.")
-        }
+        help.setOnClickListener { showHelp() }
         layout.addView(help)
 
         setContentView(layout)
@@ -101,18 +108,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String) {
         status(message)
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "lenge_response")
+        tts?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "lenge_response"
+        )
     }
 
     private fun startVoice() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED) {
+            != PackageManager.PERMISSION_GRANTED
+        ) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
             return
         }
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak("Aucun service de reconnaissance vocale n'est disponible.")
+            speak("Aucun service de reconnaissance vocale disponible.")
             return
         }
 
@@ -121,8 +134,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+
                 override fun onReadyForSpeech(params: Bundle?) {
-                    status("Je t'écoute...")
+                    status(if (french) "Je t'ecoute..." else "Listening...")
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -130,11 +144,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
-                    status("Analyse de ta demande...")
+                    status(if (french) "Analyse de ta demande..." else "Processing...")
                 }
 
                 override fun onError(error: Int) {
-                    status("Je n'ai pas compris. Appuie sur le microphone pour recommencer.")
+                    status(if (french) "Erreur vocale. Reessaie." else "Voice error. Try again.")
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -142,8 +156,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )
                     val command = words?.firstOrNull()
-                    if (command != null) executeCommand(command)
-                    else speak("Je n'ai pas compris.")
+
+                    if (command != null) {
+                        executeCommand(command)
+                    } else {
+                        speak(if (french) "Je n'ai pas compris." else "I did not understand.")
+                    }
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {}
@@ -151,15 +169,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE,
-                if (french) "fr-FR" else "en-US")
+            intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                if (french) "fr-FR" else "en-US"
+            )
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+
             speechRecognizer?.startListening(intent)
 
         } catch (e: Exception) {
-            speak("Impossible de démarrer le microphone.")
+            speak(if (french) "Impossible de demarrer le microphone." else "Cannot start microphone.")
         }
     }
 
@@ -168,88 +191,127 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status("Commande : $raw")
 
         when {
-            command.contains("bonjour") || command.contains("salut") ->
-                speak("Bonjour ! Je suis LENGE SMART AI. Comment puis-je t'aider ?")
+            command.contains("bonjour") || command.contains("salut") ||
+                command.contains("hello") || command.contains("hi ") -> {
+                speak(if (french) "Bonjour ! Je suis LENGE SMART AI." else "Hello! I am LENGE SMART AI.")
+            }
 
-            command.contains("ton nom") || command.contains("qui es-tu") ->
+            command.contains("ton nom") || command.contains("qui es-tu") ||
+                command.contains("your name") -> {
                 speak("Je suis LENGE SMART AI, ton assistant personnel.")
+            }
 
-            command.contains("heure") ->
-                speak("Il est " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+            command.contains("heure") || command.contains("time") -> {
+                val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                speak(if (french) "Il est $time." else "The time is $time.")
+            }
 
-            command.contains("batterie") ->
+            command.contains("batterie") || command.contains("battery") -> {
                 battery()
+            }
 
-            command.contains("retour") || command == "back" ->
+            command.contains("retour") || command == "back" || command == "go back" -> {
                 accessibilityAction("back")
+            }
 
-            command.contains("accueil") || command.contains("écran principal") ->
+            command.contains("accueil") || command.contains("home screen") ||
+                command == "home" -> {
                 accessibilityAction("home")
+            }
 
-            command.contains("notification") ->
+            command.contains("notification") -> {
                 accessibilityAction("notifications")
+            }
 
-            command.contains("paramètres rapides") ->
+            command.contains("parametres rapides") ||
+                command.contains("quick settings") -> {
                 accessibilityAction("quick")
+            }
 
-            command.startsWith("clique sur ") ||
-            command.startsWith("click on ") -> {
+            command.startsWith("clique sur ") || command.startsWith("click on ") -> {
                 val target = command
                     .removePrefix("clique sur ")
                     .removePrefix("click on ")
                     .trim()
+
                 val service = PhoneControlService.instance
+
                 if (service == null) {
-                    speak("Active d'abord le service Accessibilité de LENGE SMART AI.")
+                    speak("Active d'abord le service Accessibilite de LENGE SMART AI.")
                 } else {
                     val success = service.clickText(target)
-                    speak(if (success) "J'ai cliqué sur $target."
-                          else "Je ne trouve pas $target à l'écran.")
+                    speak(
+                        if (success) "J'ai clique sur $target."
+                        else "Je ne trouve pas $target a l'ecran."
+                    )
                 }
             }
 
             command.startsWith("ouvre ") ||
-            command.startsWith("ouvre l'application ") ||
-            command.startsWith("lance ") ||
-            command.startsWith("open ") -> {
+                command.startsWith("ouvre l'application ") ||
+                command.startsWith("lance ") ||
+                command.startsWith("open ") -> {
+
                 val appName = command
                     .removePrefix("ouvre l'application ")
                     .removePrefix("ouvre ")
                     .removePrefix("lance ")
                     .removePrefix("open ")
                     .trim()
+
                 openApplication(appName)
             }
 
             command.startsWith("recherche ") ||
-            command.startsWith("cherche ") ||
-            command.startsWith("search ") -> {
+                command.startsWith("cherche ") ||
+                command.startsWith("search ") -> {
+
                 val query = command
                     .removePrefix("recherche ")
                     .removePrefix("cherche ")
                     .removePrefix("search ")
                     .trim()
+
                 searchWeb(query)
             }
 
-            command.contains("aide") || command.contains("commandes") ->
-                speak("Tu peux me demander d'ouvrir une application, de chercher sur Internet, de donner l'heure ou la batterie, de revenir en arrière, d'aller à l'accueil ou d'afficher les notifications.")
+            command.contains("aide") || command.contains("commandes") ||
+                command.contains("help") -> {
+                showHelp()
+            }
 
-            else ->
-                speak("Je ne connais pas encore cette commande. Dis aide pour voir les commandes disponibles.")
+            else -> {
+                speak(
+                    if (french) "Je ne connais pas encore cette commande. Dis aide."
+                    else "I do not know this command yet. Say help."
+                )
+            }
         }
+    }
+
+    private fun showHelp() {
+        val message = if (french) {
+            "Tu peux dire : ouvre WhatsApp, recherche Internet, quelle heure est-il, niveau de batterie, retour, accueil, notifications, paramètres rapides, ou clique sur un texte."
+        } else {
+            "Say: open WhatsApp, search the Internet, what time is it, battery level, go back, home, notifications, quick settings, or click on a text."
+        }
+        speak(message)
     }
 
     private fun battery() {
         val manager = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        speak("Le niveau de batterie est de $level pour cent.")
+        speak(
+            if (french) "Le niveau de batterie est de $level pour cent."
+            else "Battery level is $level percent."
+        )
     }
 
     private fun accessibilityAction(action: String) {
         val service = PhoneControlService.instance
+
         if (service == null) {
-            speak("Pour utiliser cette fonction, active le service Accessibilité de LENGE SMART AI dans les paramètres.")
+            speak("Active le service Accessibilite de LENGE SMART AI dans les parametres.")
             return
         }
 
@@ -268,17 +330,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             "quick" -> {
                 service.showQuickSettings()
-                speak("Paramètres rapides.")
+                speak("Parametres rapides.")
             }
         }
     }
 
     private fun openApplication(name: String) {
         try {
-            val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+            val apps = packageManager.getInstalledApplications(
+                PackageManager.GET_META_DATA
+            )
+
             val match = apps.firstOrNull {
                 packageManager.getApplicationLabel(it).toString()
-                    .lowercase(Locale.ROOT).contains(name)
+                    .lowercase(Locale.ROOT)
+                    .contains(name)
             }
 
             if (match == null) {
@@ -287,6 +353,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             val launch = packageManager.getLaunchIntentForPackage(match.packageName)
+
             if (launch == null) {
                 speak("Je ne peux pas ouvrir cette application.")
                 return
@@ -296,7 +363,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(launch)
 
         } catch (e: Exception) {
-            speak("Je n'ai pas réussi à ouvrir cette application.")
+            speak("Je n'ai pas reussi a ouvrir cette application.")
         }
     }
 
@@ -321,12 +388,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
         if (requestCode == 101) {
             if (grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            ) {
                 startVoice()
             } else {
-                speak("Le microphone doit être autorisé pour utiliser ma voix.")
+                speak("Le microphone doit etre autorise pour utiliser ma voix.")
             }
         }
     }
