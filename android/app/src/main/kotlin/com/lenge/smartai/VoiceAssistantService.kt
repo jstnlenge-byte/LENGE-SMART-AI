@@ -460,42 +460,33 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun openApplication(name: String) {
-        if (name.isBlank()) {
-            speak("Quelle application veux-tu ouvrir ?")
-            return
-        }
-
-        try {
-            val apps = packageManager.getInstalledApplications(
-                PackageManager.GET_META_DATA
-            )
-
-            val match = apps.firstOrNull {
-                packageManager.getApplicationLabel(it).toString()
-                    .lowercase(Locale.ROOT)
-                    .contains(name)
+        when (val result = AppLauncher.launch(this, name)) {
+            is AppLauncher.LaunchResult -> {
+                when (result.reason) {
+                    AppLauncher.Reason.OPENED -> speak(
+                        if (french) "J'ouvre ${result.appLabel}." else "Opening ${result.appLabel}."
+                    )
+                    AppLauncher.Reason.EMPTY_QUERY -> speak(
+                        if (french) "Quelle application veux-tu ouvrir ?" else "Which app should I open?"
+                    )
+                    AppLauncher.Reason.NOT_FOUND -> speak(
+                        if (french) "Je ne trouve pas $name parmi les applications disponibles."
+                        else "I cannot find $name among the available apps."
+                    )
+                    AppLauncher.Reason.NO_LAUNCH_INTENT -> speak(
+                        if (french) "${result.appLabel} ne peut pas être lancée directement."
+                        else "${result.appLabel} cannot be launched directly."
+                    )
+                    AppLauncher.Reason.SECURITY_BLOCKED -> speak(
+                        if (french) "Android a bloqué l'ouverture de cette application depuis l'arrière-plan."
+                        else "Android blocked opening this app from the background."
+                    )
+                    AppLauncher.Reason.ERROR -> speak(
+                        if (french) "Une erreur a empêché l'ouverture de l'application."
+                        else "An error prevented the app from opening."
+                    )
+                }
             }
-
-            if (match == null) {
-                speak("Je ne trouve pas l'application $name.")
-                return
-            }
-
-            val launch = packageManager.getLaunchIntentForPackage(
-                match.packageName
-            )
-
-            if (launch == null) {
-                speak("Je ne peux pas ouvrir cette application.")
-                return
-            }
-
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            speak("J'ouvre ${packageManager.getApplicationLabel(match)}.")
-            startActivity(launch)
-
-        } catch (_: Exception) {
-            speak("Je n'ai pas réussi à ouvrir cette application.")
         }
     }
 
