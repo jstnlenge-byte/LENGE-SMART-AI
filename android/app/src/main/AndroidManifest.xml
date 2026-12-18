@@ -6,29 +6,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false"/>
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN"/>
-            <category android:name="android.intent.category.LAUNCHER"/>
-        </intent>
-        <intent>
-            <action android:name="android.speech.RecognitionService"/>
-        </intent>
-        <intent>
-            <action android:name="android.speech.TTS_SERVICE"/>
-        </intent>
-    </queries>
-
     <application
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:allowBackup="true"
         android:label="LENGE SMART AI"
-        android:icon="@drawable/lenge_cover"
-        android:roundIcon="@drawable/lenge_cover"
-        android:allowBackup="false">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:supportsRtl="true">
 
         <activity
             android:name=".MainActivity"
@@ -42,8 +24,7 @@
         <service
             android:name=".PhoneControlService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true"
-            android:label="LENGE SMART AI - Phone Control">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>
             </intent-filter>
